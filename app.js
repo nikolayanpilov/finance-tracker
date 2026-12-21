@@ -2,20 +2,50 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase
 import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import {getFirestore,collection,doc,onSnapshot,addDoc,updateDoc,deleteDoc} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import config from './firebase-config.js';
-const $=id=>document.getElementById(id), cats={expense:['Еда','Аренда','Подписки','Рассрочки','Развлечения','Дополнительные траты'],income:['Зарплата','Подработка','Прочий доход']};
-const day=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-')};
-const money=n=>new Intl.NumberFormat('ru',{style:'currency',currency:'EUR'}).format(n/100);
-const status=s=>$('status').textContent=s;
-let ref=null, stop, rows=[], edit=null;
-function options(){ $('cat').replaceChildren(...cats[$('kind').value].map(c=>new Option(c,c))); }
-function reset(){ $('form').reset();edit=null;$('date').value=day();options();$('save').textContent='Добавить';$('cancel').hidden=true; }
-function button(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=fn;return b;}
-function render(){let inc=0,out=0;const sums={};$('rows').replaceChildren();for(const t of rows.filter(t=>t.date.startsWith($('month').value+'-')).sort((a,b)=>b.date.localeCompare(a.date))){const income=t.kind==='income';if(income)inc+=t.cents;else{out+=t.cents;sums[t.cat]=(sums[t.cat]||0)+t.cents;}const li=document.createElement('li');li.textContent=`${t.date} · ${t.cat} · ${income?'+':'−'}${money(t.cents)}${t.note?' · '+t.note:''} `;li.append(button('Изменить',()=>{edit=t.id;$('kind').value=t.kind;options();$('cat').value=t.cat;$('date').value=t.date;$('amount').value=(t.cents/100).toFixed(2);$('note').value=t.note;$('save').textContent='Сохранить';$('cancel').hidden=false;$('amount').focus();}),button('Удалить',async()=>{if(!ref||!confirm('Удалить операцию?'))return;try{await deleteDoc(doc(ref,t.id));if(edit===t.id)reset();}catch{status('Не удалось удалить операцию.');}}));$('rows').append(li);}if(!$('rows').children.length){const li=document.createElement('li');li.textContent='За этот месяц пока нет операций.';$('rows').append(li);}$('totals').textContent=`Доходы: ${money(inc)} · Расходы: ${money(out)} · Итог месяца: ${money(inc-out)}`;$('breakdown').replaceChildren(...cats.expense.map(c=>{const li=document.createElement('li');li.textContent=`${c}: ${money(sums[c]||0)}`;return li;}));}
-$('month').value=day().slice(0,7);$('month').onchange=render;$('kind').onchange=options;$('cancel').onclick=reset;reset();
-if(!config.projectId){status('Для запуска заполните firebase-config.js по инструкции.');$('login').disabled=true;}else{
- const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
- $('login').onclick=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider());}catch(e){status('Вход не выполнен: '+e.code);}};
- $('logout').onclick=async()=>{try{await signOut(auth);}catch{status('Не удалось выйти.');}};
- onAuthStateChanged(auth,u=>{stop?.();ref=null;rows=[];reset();render();$('main').hidden=true;$('login').hidden=!!u;$('logout').hidden=!u;status(u?'Загрузка операций…':'Войдите, чтобы открыть свои операции.');if(!u)return;ref=collection(db,'financeUsers',u.uid,'transactions');stop=onSnapshot(ref,{includeMetadataChanges:true},s=>{rows=s.docs.map(d=>({...d.data(),id:d.id}));render();$('main').hidden=false;status(s.metadata.hasPendingWrites?'Ожидает синхронизации…':s.metadata.fromCache?'Нет подтверждения от сервера':'Синхронизировано');},()=>{status('Нет доступа к операциям. Проверьте правила Firestore.');$('main').hidden=true;});});
- $('form').onsubmit=async ev=>{ev.preventDefault();if(!ref)return;const value=$('amount').value.trim().replace(',','.');if(!/^\d{1,8}(\.\d{1,2})?$/.test(value)||Number(value)<=0){status('Введите положительную сумму, например 12,50.');return;}const target=ref,data={kind:$('kind').value,cat:$('cat').value,cents:Math.round(Number(value)*100),date:$('date').value,note:$('note').value.trim()};$('save').disabled=true;try{if(edit)await updateDoc(doc(target,edit),data);else await addDoc(target,data);if(ref===target){$('month').value=data.date.slice(0,7);reset();render();}}catch{if(ref===target)status('Сохранить не удалось.');}finally{$('save').disabled=false;}};
-}
+const $=id=>document.getElementById(id);
+const CATS={expense:[['Еда','🍽️'],['Аренда','🏠'],['Подписки','🔁'],['Рассрочки','💳'],['Развлечения','🎉'],['Дополнительные траты','🧾']],income:[['Зарплата','💼'],['Подработка','🛠️'],['Прочий доход','➕']]};
+const EMOJI=Object.fromEntries([...CATS.expense,...CATS.income]);
+const nf=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+const rub=c=>nf.format(c/100)+' ₽';
+const p2=n=>String(n).padStart(2,'0');
+const iso=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d||1)};
+const say=t=>{$('status').textContent=t};
+let kind='expense',cat='Еда',month=ago(0).slice(0,7),ref=null,stop=null,rows=[],edit=null;
+function mark(){$('qToday').classList.toggle('on',$('date').value===ago(0));$('qYest').classList.toggle('on',$('date').value===ago(1))}
+function chips(){$('chips').replaceChildren(...CATS[kind].map(([n,e])=>{const b=document.createElement('button');b.type='button';b.className='chip'+(n===cat?' on':'');b.textContent=e+' '+n;b.onclick=()=>{cat=n;chips()};return b}))}
+function setKind(k){kind=k;if(!CATS[k].some(c=>c[0]===cat))cat=CATS[k][0][0];$('k-expense').classList.toggle('on',k==='expense');$('k-income').classList.toggle('on',k==='income');chips()}
+function reset(){edit=null;$('amount').value='';$('note').value='';$('date').value=ago(0);$('formTitle').textContent='Новая операция';$('save').textContent='Добавить';$('cancel').hidden=true;cat='Еда';setKind('expense');mark()}
+function shift(n){const d=parse(month+'-01');d.setMonth(d.getMonth()+n);month=iso(d).slice(0,7);render()}
+function mk(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+function btn(text,fn){const b=mk('button','',text);b.type='button';b.onclick=fn;return b}
+function render(){
+$('monthLabel').textContent=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'}).format(parse(month+'-01'));
+const list=rows.filter(t=>t.date.startsWith(month+'-')).sort((a,b)=>b.date.localeCompare(a.date));
+let inc=0,out=0;const sums={};
+for(const t of list){if(t.kind==='income')inc+=t.cents;else{out+=t.cents;sums[t.cat]=(sums[t.cat]||0)+t.cents}}
+const bal=inc-out;$('tin').textContent=rub(inc);$('tout').textContent=rub(out);$('tbal').textContent=(bal<0?'−':'')+rub(Math.abs(bal));$('tbal').className=bal<0?'out':'in';
+$('breakdown').replaceChildren(...CATS.expense.map(([n,e])=>{const v=sums[n]||0,pct=out?Math.round(v/out*100):0;const box=mk('div','cat');const top=mk('div');top.append(mk('span','',e+' '+n),mk('b','',rub(v)));const bar=mk('div','bar');const fill=document.createElement('i');fill.style.width=pct+'%';bar.append(fill);box.append(top,bar);return box}));
+const box=$('rows');box.replaceChildren();
+if(!list.length)box.append(mk('div','empty','В этом месяце операций пока нет. Добавьте первую в форме выше.'));
+let last='';
+for(const t of list){
+if(t.date!==last){last=t.date;box.append(mk('div','day',new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',weekday:'short'}).format(parse(t.date))))}
+const income=t.kind==='income';const op=mk('div','op');const left=mk('div');left.append(mk('span','',(EMOJI[t.cat]||'')+' '+t.cat));if(t.note)left.append(mk('small','',t.note));
+const acts=mk('div','acts');acts.append(mk('strong',income?'in':'out',(income?'+':'−')+rub(t.cents)),btn('Изменить',()=>{edit=t.id;cat=t.cat;setKind(t.kind);$('amount').value=String(t.cents/100).replace('.',',');$('date').value=t.date;$('note').value=t.note||'';$('formTitle').textContent='Редактирование';$('save').textContent='Сохранить';$('cancel').hidden=false;mark();$('form').scrollIntoView({behavior:'smooth'})}),btn('Удалить',async()=>{if(!ref||!confirm('Удалить эту операцию?'))return;try{await deleteDoc(doc(ref,t.id));if(edit===t.id)reset()}catch{say('Не удалось удалить операцию.')}}));
+op.append(left,acts);box.append(op)}}
+$('k-expense').onclick=()=>setKind('expense');$('k-income').onclick=()=>setKind('income');
+$('qToday').onclick=()=>{$('date').value=ago(0);mark()};$('qYest').onclick=()=>{$('date').value=ago(1);mark()};$('date').onchange=mark;
+$('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);$('cancel').onclick=reset;
+reset();render();
+if(!config.projectId){say('Для запуска заполните firebase-config.js.');$('login').disabled=true}else{
+const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
+$('login').onclick=async()=>{try{await signInWithPopup(auth,new GoogleAuthProvider())}catch(e){say('Вход не выполнен: '+e.code)}};
+$('logout').onclick=async()=>{try{await signOut(auth)}catch{say('Не удалось выйти.')}};
+onAuthStateChanged(auth,u=>{stop?.();ref=null;rows=[];reset();render();$('main').hidden=true;$('welcome').hidden=!!u;$('logout').hidden=!u;$('who').textContent=u?(u.displayName||u.email||''):'';say(u?'Загрузка операций…':'');if(!u)return;
+ref=collection(db,'financeUsers',u.uid,'transactions');
+stop=onSnapshot(ref,{includeMetadataChanges:true},s=>{rows=s.docs.map(d=>({...d.data(),id:d.id}));render();$('main').hidden=false;say(s.metadata.hasPendingWrites?'Сохраняется…':s.metadata.fromCache?'Нет связи с сервером: изменения сохранятся позже':'Синхронизировано ✓')},()=>{say('Нет доступа к операциям. Проверьте правила Firestore.');$('main').hidden=true})});
+$('form').onsubmit=async ev=>{ev.preventDefault();if(!ref)return;const value=$('amount').value.replace(/\s/g,'').replace(',','.');if(!/^\d{1,8}(\.\d{1,2})?$/.test(value)||Number(value)<=0){say('Введите сумму больше нуля, например 1500 или 349,90.');return}if(!$('date').value){say('Выберите дату.');return}
+const target=ref,data={kind,cat,cents:Math.round(Number(value)*100),date:$('date').value,note:$('note').value.trim()};$('save').disabled=true;
+try{if(edit)await updateDoc(doc(target,edit),data);else await addDoc(target,data);if(ref===target){month=data.date.slice(0,7);reset();render()}}catch{if(ref===target)say('Сохранить не удалось.')}finally{$('save').disabled=false}}}

@@ -1,1 +1,46 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Мои финансы</title><style>body{max-width:680px;margin:auto;padding:20px;font:17px system-ui;background:#f4f6fb;color:#142238}section,form{background:white;padding:16px;border-radius:14px;margin:12px 0}label{display:inline-block}input,select,button{font:inherit;padding:8px;margin:4px;max-width:90%}li{margin:8px 0}[hidden]{display:none!important}</style></head><body><h1>Мои финансы</h1><button id="login">Войти через Google</button><button id="logout" hidden>Выйти</button><p id="status" role="status">Загрузка…</p><main id="main" hidden><label>Месяц <input id="month" type="month"></label><section id="totals"></section><form id="form"><label>Тип <select id="kind"><option value="expense">Расход</option><option value="income">Доход</option></select></label><label>Сумма, EUR <input id="amount" inputmode="decimal" required maxlength="12"></label><label>Категория <select id="cat"></select></label><label>Дата <input id="date" type="date" required></label><label>Заметка <input id="note" maxlength="200"></label><button id="save">Добавить</button><button id="cancel" type="button" hidden>Отмена</button></form><section><h2>Расходы по категориям</h2><ul id="breakdown"></ul></section><section><h2>Операции</h2><ul id="rows"></ul></section></main><script type="module" src="./app.js"></script></body></html>
+<!doctype html><html lang='ru'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Мои финансы</title><style>
+:root{--bg:#f3f5fa;--card:#fff;--text:#16233a;--muted:#6b7a90;--green:#168a4a;--red:#d1433b;--blue:#2457d6;--line:#e4e8f0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,sans-serif}
+.wrap{max-width:640px;margin:auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:22px;margin:8px 0}h2{font-size:17px;margin:0 0 10px}
+.card{background:var(--card);border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 1px 3px rgba(20,35,58,.08)}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:10px 14px;background:#e8edf7;color:var(--text)}
+button.primary{background:var(--blue);color:#fff;font-weight:600;width:100%;padding:14px;margin-top:14px}
+button.link{background:none;color:var(--muted);padding:6px 8px}
+button:disabled{opacity:.6;cursor:default}
+.months{display:flex;justify-content:space-between;align-items:center}.months strong{text-transform:capitalize;font-size:18px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.sum div{background:var(--card);border-radius:14px;padding:12px 6px;text-align:center;box-shadow:0 1px 3px rgba(20,35,58,.08)}
+.sum small{display:block;color:var(--muted)}.sum b{font-size:16px;display:block;margin-top:4px;word-break:break-word}
+.in{color:var(--green)}.out{color:var(--red)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.seg button.on{color:#fff}#k-expense.on{background:var(--red)}#k-income.on{background:var(--green)}
+.amount{display:flex;align-items:center;border:2px solid var(--line);border-radius:14px;padding:0 14px;margin:12px 0}.amount input{border:0;outline:0;font:inherit;font-size:28px;width:100%;padding:12px 0;background:none}.amount span{font-size:24px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip.on{background:var(--blue);color:#fff}
+label,.lbl{display:block;margin:14px 0 6px;color:var(--muted);font-size:14px}
+input[type=date],input[type=text]{font:inherit;padding:10px;border:2px solid var(--line);border-radius:12px;width:100%;background:#fff}
+.quick{display:flex;gap:8px;margin-bottom:8px}.quick button.on{background:var(--blue);color:#fff}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--red)}
+.cat{margin:10px 0}.cat div:first-child{display:flex;justify-content:space-between;gap:8px}
+.day{color:var(--muted);font-size:14px;margin:14px 0 4px}
+.op{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}.op small{display:block;color:var(--muted)}
+.acts{display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.acts button{padding:6px 10px;font-size:14px}
+.empty{color:var(--muted);text-align:center;padding:16px}
+#status{color:var(--muted);font-size:14px;min-height:20px;margin:0}
+[hidden]{display:none!important}
+</style></head><body><div class='wrap'>
+<header><h1>💰 Мои финансы</h1><div><span id='who'></span> <button class='link' id='logout' hidden>Выйти</button></div></header>
+<p id='status' role='status'></p>
+<section class='card' id='welcome'><h2>Добро пожаловать</h2><p>Войдите через Google, чтобы записывать доходы и расходы. Данные сохраняются в вашем аккаунте и доступны на всех устройствах.</p><button class='primary' id='login'>Войти через Google</button></section>
+<main id='main' hidden>
+<section class='card months'><button id='prev' aria-label='Предыдущий месяц'>←</button><strong id='monthLabel'></strong><button id='next' aria-label='Следующий месяц'>→</button></section>
+<section class='sum'><div><small>Доходы</small><b class='in' id='tin'></b></div><div><small>Расходы</small><b class='out' id='tout'></b></div><div><small>Остаток</small><b id='tbal'></b></div></section>
+<form class='card' id='form'><h2 id='formTitle'>Новая операция</h2>
+<div class='seg'><button type='button' id='k-expense' class='on'>Расход</button><button type='button' id='k-income'>Доход</button></div>
+<div class='amount'><input id='amount' inputmode='decimal' placeholder='0' maxlength='12' autocomplete='off' aria-label='Сумма в рублях'><span>₽</span></div>
+<div class='lbl'>Категория</div><div class='chips' id='chips'></div>
+<div class='lbl'>Дата</div><div class='quick'><button type='button' id='qToday'>Сегодня</button><button type='button' id='qYest'>Вчера</button></div><input type='date' id='date' required aria-label='Дата'>
+<label for='note'>Заметка (необязательно)</label><input type='text' id='note' maxlength='200' placeholder='Например: Пятёрочка'>
+<button class='primary' id='save'>Добавить</button><button type='button' class='link' id='cancel' hidden>Отменить редактирование</button></form>
+<section class='card'><h2>Расходы по категориям</h2><div id='breakdown'></div></section>
+<section class='card'><h2>Операции</h2><div id='rows'></div></section>
+</main></div><script type='module' src='./app.js'></script></body></html>
