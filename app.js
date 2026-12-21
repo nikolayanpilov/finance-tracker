@@ -19,6 +19,7 @@ function mark(){$('qToday').classList.toggle('on',$('date').value===ago(0));$('q
 function chips(){const names=cats[kind].includes(cat)?cats[kind]:[...cats[kind],cat];$('chips').replaceChildren(...names.map(n=>{const b=document.createElement('button');b.type='button';b.className='chip'+(n===cat?' on':'');b.textContent=ic(n)+' '+n;b.onclick=()=>{cat=n;chips()};return b}))}
 function mk(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function btn(text,fn){const b=mk('button','',text);b.type='button';b.onclick=fn;return b}
+const carryEl=mk('small','');$('tbal').parentElement.append(carryEl);
 function editor(){$('catTitle').textContent=kind==='expense'?'Категории расходов':'Категории доходов';$('catList').replaceChildren(...cats[kind].map(n=>{const r=mk('div','catrow');r.append(mk('span','',ic(n)+' '+n),btn('Удалить',()=>delCat(n)));return r}))}
 function setKind(k){kind=k;if(!cats[k].includes(cat))cat=cats[k][0];$('k-expense').classList.toggle('on',k==='expense');$('k-income').classList.toggle('on',k==='income');chips();editor()}
 function reset(){edit=null;$('amount').value='';$('note').value='';$('date').value=ago(0);$('formTitle').textContent='Новая операция';$('save').textContent='Добавить';$('cancel').hidden=true;cat=cats.expense[0];setKind('expense');mark()}
@@ -31,7 +32,9 @@ $('monthLabel').textContent=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'
 const list=rows.filter(t=>t.date.startsWith(month+'-')).sort((a,b)=>b.date.localeCompare(a.date));
 let inc=0,out=0;const sums={};
 for(const t of list){if(t.kind==='income')inc+=t.cents;else{out+=t.cents;sums[t.cat]=(sums[t.cat]||0)+t.cents}}
-const bal=inc-out;$('tin').textContent=rub(inc);$('tout').textContent=rub(out);$('tbal').textContent=(bal<0?'−':'')+rub(Math.abs(bal));$('tbal').className=bal<0?'out':'in';
+const before=rows.reduce((s,t)=>t.date.slice(0,7)<month?s+(t.kind==='income'?t.cents:-t.cents):s,0);
+const bal=before+inc-out;$('tin').textContent=rub(inc);$('tout').textContent=rub(out);$('tbal').textContent=(bal<0?'−':'')+rub(Math.abs(bal));$('tbal').className=bal<0?'out':'in';
+carryEl.textContent=before?`С переносом ${before<0?'−':'+'}${rub(Math.abs(before))}`:'';
 const names=[...cats.expense,...Object.keys(sums).filter(n=>!cats.expense.includes(n))];
 $('breakdown').replaceChildren(...names.map(n=>{const v=sums[n]||0,pct=out?Math.round(v/out*100):0;const box=mk('div','cat');const top=mk('div');top.append(mk('span','',ic(n)+' '+n),mk('b','',rub(v)));const bar=mk('div','bar');const fill=document.createElement('i');fill.style.width=pct+'%';bar.append(fill);box.append(top,bar);return box}));
 const box=$('rows');box.replaceChildren();
