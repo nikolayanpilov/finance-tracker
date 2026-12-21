@@ -1,5 +1,4 @@
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const firebaseConfig = {
+export default {
   apiKey: "AIzaSyC_MocZGHRSJ6ZmsNUfthXAXSDWAPBKUlY",
   authDomain: "finance-tracker-bb4bd.firebaseapp.com",
   projectId: "finance-tracker-bb4bd",
